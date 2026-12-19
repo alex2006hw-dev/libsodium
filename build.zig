@@ -10,7 +10,6 @@ const Dir = if (pre_zig17) std.Io.Dir else std.fs.Dir;
 const Io = if (pre_zig17) std.Io else void;
 
 const has_build_root_handle = @hasField(std.Build, "build_root");
-
 const wasm_libc_path = "builds/wasm32-freestanding";
 
 fn initLibConfig(b: *std.Build, target: std.Build.ResolvedTarget, lib: *Compile) void {
@@ -94,6 +93,17 @@ fn initLibConfig(b: *std.Build, target: std.Build.ResolvedTarget, lib: *Compile)
             lib.root_module.addCMacro("HAVE_SYS_RANDOM_H", "1");
             lib.root_module.addCMacro("HAVE_WEAK_SYMBOLS", "1");
         },
+        .wasi => {
+            lib.root_module.addCMacro("HAVE_ARC4RANDOM", "1");
+            lib.root_module.addCMacro("HAVE_ARC4RANDOM_BUF", "1");
+            lib.root_module.addCMacro("HAVE_CLOCK_GETTIME", "1");
+            lib.root_module.addCMacro("HAVE_GETENTROPY", "1");
+            lib.root_module.addCMacro("HAVE_NANOSLEEP", "1");
+            lib.root_module.addCMacro("HAVE_POSIX_MEMALIGN", "1");
+            lib.root_module.addCMacro("HAVE_SYS_AUXV_H", "1");
+            lib.root_module.addCMacro("HAVE_SYS_PARAM_H", "1");
+            lib.root_module.addCMacro("HAVE_SYS_RANDOM_H", "1");
+        },
         .freestanding => {
             if (target.result.cpu.arch.isWasm()) {
                 lib.root_module.link_libc = false;
@@ -158,6 +168,13 @@ fn initLibConfig(b: *std.Build, target: std.Build.ResolvedTarget, lib: *Compile)
         },
         else => {},
     }
+
+    switch (target.result.os.tag) {
+        .wasi => {
+            lib.root_module.addCMacro("__wasi__", "1");
+        },
+        else => {},
+    }
 }
 
 pub fn build(b: *std.Build) !void {
@@ -193,6 +210,7 @@ pub fn build(b: *std.Build) !void {
 
     const enable_benchmarks = b.option(bool, "enable_benchmarks", "Whether tests should be benchmarks.") orelse false;
     const benchmarks_iterations = b.option(u32, "iterations", "Number of iterations for benchmarks.") orelse 200;
+    const wasm_max_memory = b.option(u64, "wasm_max_memory", "Maximum WebAssembly linear memory size in bytes.") orelse null;
     const wasm_freestanding_libc = b.option(
         bool,
         "wasm_freestanding_libc",
@@ -258,7 +276,7 @@ pub fn build(b: *std.Build) !void {
     }
 
     const version_files = b.addWriteFiles();
-    const version_file = version_files.addCopyFile(b.path("builds/msvc/version.h"), "sodium/version.h");
+    const version_file = version_files.addCopyFile(b.path("builds/msvc/version.h"), "version.h");
 
     for (libs.items) |lib| {
         b.installArtifact(lib);
@@ -268,7 +286,7 @@ pub fn build(b: *std.Build) !void {
         });
         lib.installHeader(version_file, "sodium/version.h");
 
-        lib.root_module.addIncludePath(version_file.dirname());
+        lib.root_module.addIncludePath(version_files.getDirectory());
         initLibConfig(b, target, lib);
 
         const flags = &.{
@@ -342,6 +360,9 @@ pub fn build(b: *std.Build) !void {
                     .link_libc = true,
                 }),
             });
+            if (target.result.cpu.arch.isWasm()) {
+                exe.max_memory = wasm_max_memory;
+            }
             exe.root_module.linkLibrary(static_lib);
             exe.root_module.addIncludePath(b.path("src/libsodium/include"));
             exe.root_module.addIncludePath(b.path("test/quirks"));
@@ -361,42 +382,5 @@ pub fn build(b: *std.Build) !void {
             run_test.setCwd(b.path(test_path));
             test_step.dependOn(&run_test.step);
         }
-    }
-
-    {
-        const offline = b.option(bool, "offline", "Skip downloading test vectors; use cached files only") orelse false;
-        const tv_options = b.addOptions();
-        tv_options.addOption(bool, "offline", offline);
-        tv_options.addOption([]const u8, "cache_dir", "test/vectors/cache");
-
-        const translate_c = b.addTranslateC(.{
-            .root_source_file = b.path("src/libsodium/include/sodium.h"),
-            .target = target,
-            .optimize = debug_mode,
-            .link_libc = true,
-        });
-        translate_c.addIncludePath(b.path("src/libsodium/include"));
-        translate_c.addIncludePath(b.path("src/libsodium/include/sodium"));
-        translate_c.addIncludePath(version_files.getDirectory());
-        const c_mod = translate_c.createModule();
-
-        const tv_mod = b.createModule(.{
-            .root_source_file = b.path("test/vectors/main.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-        });
-        tv_mod.linkLibrary(static_lib);
-        tv_mod.addIncludePath(b.path("src/libsodium/include"));
-        tv_mod.addOptions("build_options", tv_options);
-        tv_mod.addImport("c", c_mod);
-
-        const tv_exe = b.addExecutable(.{
-            .name = "test-vectors",
-            .root_module = tv_mod,
-        });
-        const run_tv = b.addRunArtifact(tv_exe);
-        const tv_step = b.step("test-vectors", "Run external test vectors (Rooterberg)");
-        tv_step.dependOn(&run_tv.step);
     }
 }

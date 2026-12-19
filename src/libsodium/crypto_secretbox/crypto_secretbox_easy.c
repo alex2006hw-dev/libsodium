@@ -13,8 +13,6 @@
 #include "private/common.h"
 #include "utils.h"
 
-#define STREAM_POLY1305_CHUNK 131072
-
 int
 crypto_secretbox_detached(unsigned char *c, unsigned char *mac,
                           const unsigned char *m,
@@ -29,14 +27,6 @@ crypto_secretbox_detached(unsigned char *c, unsigned char *mac,
 
     crypto_core_hsalsa20(subkey, n, k, NULL);
 
-    /*
-     * Allow the m and c buffers to partially overlap, by calling
-     * memmove() if necessary.
-     *
-     * Note that there is no fully portable way to compare pointers.
-     * Some tools even report undefined behavior, despite the conversion.
-     * Nevertheless, this works on all supported platforms.
-     */
     if (((uintptr_t) c > (uintptr_t) m &&
          (uintptr_t) c - (uintptr_t) m < mlen) ||
         ((uintptr_t) m > (uintptr_t) c &&
@@ -53,7 +43,9 @@ crypto_secretbox_detached(unsigned char *c, unsigned char *mac,
     for (i = 0U; i < mlen0; i++) {
         block0[i + crypto_secretbox_ZEROBYTES] = m[i];
     }
-    crypto_stream_salsa20_xor(block0, block0, 64U, n + 16, subkey);
+    crypto_stream_salsa20_xor(block0, block0,
+                              mlen0 + crypto_secretbox_ZEROBYTES,
+                              n + 16, subkey);
     COMPILER_ASSERT(crypto_secretbox_ZEROBYTES >=
                     crypto_onetimeauth_poly1305_KEYBYTES);
     crypto_onetimeauth_poly1305_init(&state, block0);
@@ -62,27 +54,13 @@ crypto_secretbox_detached(unsigned char *c, unsigned char *mac,
         c[i] = block0[crypto_secretbox_ZEROBYTES + i];
     }
     sodium_memzero(block0, sizeof block0);
-
-    crypto_onetimeauth_poly1305_update(&state, c, mlen0);
-    {
-        unsigned long long off = mlen0;
-        uint64_t           ic  = 1U;
-
-        COMPILER_ASSERT(STREAM_POLY1305_CHUNK % 64U == 0U);
-        while (off < mlen) {
-            unsigned long long cl = mlen - off;
-            if (cl > STREAM_POLY1305_CHUNK) {
-                cl = STREAM_POLY1305_CHUNK;
-            }
-            crypto_stream_salsa20_xor_ic(c + off, m + off, cl,
-                                         n + 16, ic, subkey);
-            crypto_onetimeauth_poly1305_update(&state, c + off, cl);
-            off += cl;
-            ic += cl / 64U;
-        }
+    if (mlen > mlen0) {
+        crypto_stream_salsa20_xor_ic(c + mlen0, m + mlen0, mlen - mlen0,
+                                     n + 16, 1U, subkey);
     }
     sodium_memzero(subkey, sizeof subkey);
 
+    crypto_onetimeauth_poly1305_update(&state, c, mlen);
     crypto_onetimeauth_poly1305_final(&state, mac);
     sodium_memzero(&state, sizeof state);
 
@@ -114,34 +92,18 @@ crypto_secretbox_open_detached(unsigned char *m, const unsigned char *c,
     unsigned long long mlen0;
 
     crypto_core_hsalsa20(subkey, n, k, NULL);
-
-    memset(block0, 0U, crypto_secretbox_ZEROBYTES);
-    mlen0 = clen;
-    if (mlen0 > 64U - crypto_secretbox_ZEROBYTES) {
-        mlen0 = 64U - crypto_secretbox_ZEROBYTES;
-    }
-    for (i = 0U; i < mlen0; i++) {
-        block0[crypto_secretbox_ZEROBYTES + i] = c[i];
-    }
-    crypto_stream_salsa20_xor(block0, block0, 64, n + 16, subkey);
+    crypto_stream_salsa20(block0, crypto_stream_salsa20_KEYBYTES,
+                          n + 16, subkey);
     if (crypto_onetimeauth_poly1305_verify(mac, c, clen, block0) != 0) {
         sodium_memzero(subkey, sizeof subkey);
         return -1;
     }
     if (m == NULL) {
         sodium_memzero(subkey, sizeof subkey);
+        sodium_memzero(block0, sizeof block0);
         return 0;
     }
     ACQUIRE_FENCE;
-
-    /*
-     * Allow the m and c buffers to partially overlap, by calling
-     * memmove() if necessary.
-     *
-     * Note that there is no fully portable way to compare pointers.
-     * Some tools even report undefined behavior, despite the conversion.
-     * Nevertheless, this works on all supported platforms.
-     */
     if (((uintptr_t) c > (uintptr_t) m &&
          (uintptr_t) c - (uintptr_t) m < clen) ||
         ((uintptr_t) m > (uintptr_t) c &&
@@ -149,8 +111,18 @@ crypto_secretbox_open_detached(unsigned char *m, const unsigned char *c,
         memmove(m, c, clen);
         c = m;
     }
+    mlen0 = clen;
+    if (mlen0 > 64U - crypto_secretbox_ZEROBYTES) {
+        mlen0 = 64U - crypto_secretbox_ZEROBYTES;
+    }
     for (i = 0U; i < mlen0; i++) {
-        m[i] = block0[crypto_secretbox_ZEROBYTES + i];
+        block0[crypto_secretbox_ZEROBYTES + i] = c[i];
+    }
+    crypto_stream_salsa20_xor(block0, block0,
+                              crypto_secretbox_ZEROBYTES + mlen0,
+                              n + 16, subkey);
+    for (i = 0U; i < mlen0; i++) {
+        m[i] = block0[i + crypto_secretbox_ZEROBYTES];
     }
     sodium_memzero(block0, sizeof block0);
     if (clen > mlen0) {

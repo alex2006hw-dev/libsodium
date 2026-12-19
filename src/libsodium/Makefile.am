@@ -23,8 +23,6 @@ libsodium_la_SOURCES = \
 	crypto_box/crypto_box_easy.c \
 	crypto_box/crypto_box_seal.c \
 	crypto_box/curve25519xsalsa20poly1305/box_curve25519xsalsa20poly1305.c \
-	crypto_core/ed25519/core_h2c.c \
-	crypto_core/ed25519/core_h2c.h \
 	crypto_core/ed25519/ref10/ed25519_ref10.c \
 	crypto_core/ed25519/ref10/safegcd.h \
 	crypto_core/hchacha20/core_hchacha20.c \
@@ -107,9 +105,6 @@ libsodium_la_SOURCES = \
 	crypto_sign/ed25519/ref10/open.c \
 	crypto_sign/ed25519/ref10/sign.c \
 	crypto_sign/ed25519/ref10/sign_ed25519_ref10.h \
-	crypto_sign/mldsa44/sign_mldsa44.c \
-	crypto_sign/mldsa44/ref/sign_mldsa44_ref.c \
-	crypto_sign/mldsa44/ref/sign_mldsa44_ref.h \
 	crypto_stream/chacha20/stream_chacha20.c \
 	crypto_stream/chacha20/stream_chacha20.h \
 	crypto_stream/chacha20/ref/chacha20_ref.h \
@@ -137,9 +132,9 @@ libsodium_la_SOURCES = \
 	include/sodium/private/ed25519_ref10.h \
 	include/sodium/private/implementations.h \
 	include/sodium/private/mutex.h \
+	include/sodium/private/quirks.h \
 	include/sodium/private/sse2_64_32.h \
 	include/sodium/private/softaes.h \
-	include/sodium/private/quirks.h \
 	randombytes/randombytes.c \
 	sodium/codecs.c \
 	sodium/core.c \
@@ -167,8 +162,7 @@ if HAVE_AMD64_ASM
 libsodium_la_SOURCES += \
 	crypto_stream/salsa20/xmm6/salsa20_xmm6-asm.S \
 	crypto_stream/salsa20/xmm6/salsa20_xmm6.c \
-	crypto_stream/salsa20/xmm6/salsa20_xmm6.h \
-	crypto_stream/salsa20/xmm6/salsa20_xmm6-asm_namespace.h
+	crypto_stream/salsa20/xmm6/salsa20_xmm6.h
 else
 libsodium_la_SOURCES += \
 	crypto_stream/salsa20/ref/salsa20_ref.c \
@@ -214,12 +208,15 @@ libsodium_la_SOURCES += \
 	crypto_secretbox/xchacha20poly1305/secretbox_xchacha20poly1305.c \
 	crypto_shorthash/siphash24/shorthash_siphashx24.c \
 	crypto_shorthash/siphash24/ref/shorthash_siphashx24_ref.c \
+	crypto_sign/ed25519/ref10/obsolete.c \
 	crypto_stream/salsa2012/ref/stream_salsa2012_ref.c \
 	crypto_stream/salsa2012/stream_salsa2012.c \
 	crypto_stream/salsa208/ref/stream_salsa208_ref.c \
 	crypto_stream/salsa208/stream_salsa208.c \
 	crypto_stream/xchacha20/stream_xchacha20.c
 endif
+
+randombytes_internal_randombytes_internal_random_CFLAGS = @CFLAGS_RDRAND@
 
 libsodium_la_LDFLAGS = \
 	$(AM_LDFLAGS) \
@@ -272,19 +269,7 @@ libarmcrypto_la_SOURCES = \
 	crypto_ipcrypt/ipcrypt_armcrypto.c \
 	crypto_ipcrypt/ipcrypt_armcrypto.h \
 	crypto_pwhash/argon2/argon2-fill-block-neon.c \
-	crypto_pwhash/argon2/blamka-round-neon.h \
-	crypto_stream/chacha20/dolbeau/chacha20_dolbeau-neon.c \
-	crypto_stream/chacha20/dolbeau/chacha20_dolbeau-neon.h \
-	crypto_stream/chacha20/dolbeau/u0-neon.h \
-	crypto_stream/chacha20/dolbeau/u1-neon.h \
-	crypto_stream/chacha20/dolbeau/u2-neon.h \
-	crypto_stream/chacha20/dolbeau/u4-neon.h \
-	crypto_stream/salsa20/xmm6int/salsa20_xmm6int-neon.c \
-	crypto_stream/salsa20/xmm6int/salsa20_xmm6int-neon.h \
-	crypto_stream/salsa20/xmm6int/u0-neon.h \
-	crypto_stream/salsa20/xmm6int/u1-neon.h \
-	crypto_stream/salsa20/xmm6int/u2-neon.h \
-	crypto_stream/salsa20/xmm6int/u4-neon.h
+	crypto_pwhash/argon2/blamka-round-neon.h
 
 libaesni_la_LDFLAGS = $(libsodium_la_LDFLAGS)
 libaesni_la_CPPFLAGS = $(libsodium_la_CPPFLAGS) \

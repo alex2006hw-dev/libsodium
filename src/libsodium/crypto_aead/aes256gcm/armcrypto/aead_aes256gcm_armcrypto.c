@@ -83,6 +83,17 @@ REV128_(uint64x2_t x)
     vreinterpretq_u64_u32(vextq_u32(vreinterpretq_u32_u64(x), \
                                     vreinterpretq_u32_u64(x), 2))
 
+#ifdef _MSC_VER
+#define CLMULLO128(a, b) \
+    vreinterpretq_u64_p128(vmull_p64(vget_low_p64(vreinterpretq_p64_u64(a)), \
+                                     vget_low_p64(vreinterpretq_p64_u64(b))))
+#define CLMULLOHI128(a, b) \
+    vreinterpretq_u64_p128(vmull_p64(vget_low_p64(vreinterpretq_p64_u64(a)), \
+                                     vget_high_p64(vreinterpretq_p64_u64(b))))
+#define CLMULHILO128(a, b) \
+    vreinterpretq_u64_p128(vmull_p64(vget_high_p64(vreinterpretq_p64_u64(a)), \
+                                     vget_low_p64(vreinterpretq_p64_u64(b))))
+#else
 #define CLMULLO128(a, b) \
     vreinterpretq_u64_p128(vmull_p64(vgetq_lane_p64(vreinterpretq_p64_u64(a), 0), \
                                      vgetq_lane_p64(vreinterpretq_p64_u64(b), 0)))
@@ -92,6 +103,7 @@ REV128_(uint64x2_t x)
 #define CLMULHILO128(a, b) \
     vreinterpretq_u64_p128(vmull_p64(vgetq_lane_p64(vreinterpretq_p64_u64(a), 1), \
                                      vgetq_lane_p64(vreinterpretq_p64_u64(b), 0)))
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #define PREFETCH_READ(x)  __builtin_prefetch((x), 0, 2)
@@ -240,8 +252,8 @@ static inline void __vectorcall encrypt_xor_wide(const State        *st,
 
 static inline I256 __vectorcall clsq128(const BlockVec x)
 {
-    const BlockVec r_lo  = CLMULLO128(x, x);
-    const BlockVec r_hi  = CLMULHI128(x, x);
+    const BlockVec r_lo = CLMULLO128(x, x);
+    const BlockVec r_hi = CLMULHI128(x, x);
 
     return (I256) {
         SODIUM_C99(.hi =) r_hi,
@@ -368,8 +380,8 @@ gh_ad_blocks(const State *st, GHash *sth, const unsigned char *ad, size_t ad_len
 
     i = (size_t) 0U;
     for (; i + PC_COUNT * 16 <= ad_len; i += PC_COUNT * 16) {
-        I256     u = gh_update0(sth, ad + i, st->hx[PC_COUNT - 1 - 0]);
-        size_t   j;
+        I256   u = gh_update0(sth, ad + i, st->hx[PC_COUNT - 1 - 0]);
+        size_t j;
 
         for (j = 1; j < PC_COUNT; j += 1) {
             gh_update(&u, ad + i + j * 16, st->hx[PC_COUNT - 1 - j]);
@@ -377,8 +389,8 @@ gh_ad_blocks(const State *st, GHash *sth, const unsigned char *ad, size_t ad_len
         sth->acc = gcm_reduce(u);
     }
     for (; i + PC_COUNT * 16 / 2 <= ad_len; i += PC_COUNT * 16 / 2) {
-        I256     u = gh_update0(sth, ad + i, st->hx[PC_COUNT / 2 - 1 - 0]);
-        size_t   j;
+        I256   u = gh_update0(sth, ad + i, st->hx[PC_COUNT / 2 - 1 - 0]);
+        size_t j;
 
         for (j = 1; j < PC_COUNT / 2; j += 1) {
             gh_update(&u, ad + i + j * 16, st->hx[PC_COUNT / 2 - 1 - j]);
@@ -386,8 +398,8 @@ gh_ad_blocks(const State *st, GHash *sth, const unsigned char *ad, size_t ad_len
         sth->acc = gcm_reduce(u);
     }
     for (; i + 4 * 16 <= ad_len; i += 4 * 16) {
-        size_t   j;
-        I256     u = gh_update0(sth, ad + i, st->hx[4 - 1 - 0]);
+        size_t j;
+        I256   u = gh_update0(sth, ad + i, st->hx[4 - 1 - 0]);
 
         for (j = 1; j < 4; j += 1) {
             gh_update(&u, ad + i + j * 16, st->hx[4 - 1 - j]);
@@ -395,8 +407,8 @@ gh_ad_blocks(const State *st, GHash *sth, const unsigned char *ad, size_t ad_len
         sth->acc = gcm_reduce(u);
     }
     for (; i + 2 * 16 <= ad_len; i += 2 * 16) {
-        size_t   j;
-        I256     u = gh_update0(sth, ad + i, st->hx[2 - 1 - 0]);
+        size_t j;
+        I256   u = gh_update0(sth, ad + i, st->hx[2 - 1 - 0]);
 
         for (j = 1; j < 2; j += 1) {
             gh_update(&u, ad + i + j * 16, st->hx[2 - 1 - j]);
@@ -404,7 +416,7 @@ gh_ad_blocks(const State *st, GHash *sth, const unsigned char *ad, size_t ad_len
         sth->acc = gcm_reduce(u);
     }
     if (i < ad_len) {
-        I256     u = gh_update0(sth, ad + i, st->hx[0]);
+        I256 u   = gh_update0(sth, ad + i, st->hx[0]);
         sth->acc = gcm_reduce(u);
     }
 }
@@ -948,7 +960,7 @@ crypto_aead_aes256gcm_decrypt_detached_afternm(unsigned char *m, unsigned char *
     size_t                         gh_required_blocks;
     const size_t                   ad_len = (size_t) ad_len_;
     const size_t                   c_len  = (size_t) c_len_;
-    const size_t                   m_len = c_len;
+    const size_t                   m_len  = c_len;
 
     (void) nsec;
     if (ad_len_ > SODIUM_SIZE_MAX || c_len_ > SODIUM_SIZE_MAX) {

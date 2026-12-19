@@ -47,7 +47,6 @@ sodium_init(void)
     _crypto_stream_salsa20_pick_best_implementation();
     _crypto_aead_aegis128l_pick_best_implementation();
     _crypto_aead_aegis256_pick_best_implementation();
-    _crypto_ipcrypt_pick_best_implementation();
     initialized = 1;
     if (sodium_crit_leave() != 0) {
         return -1; /* LCOV_EXCL_LINE */
@@ -154,9 +153,7 @@ sodium_crit_enter(void)
 # ifdef HAVE_NANOSLEEP
         (void) nanosleep(&q, NULL);
 # elif defined(__x86_64__) || defined(__i386__)
-        __asm__ __volatile__ ("pause":::"memory");
-# elif defined(__aarch64__) || defined(_M_ARM64)
-        __asm__ __volatile__ ("yield":::"memory");
+        __asm__ __volatile__ ("pause");
 # endif
     }
     return 0;
@@ -217,15 +214,3 @@ sodium_set_misuse_handler(void (*handler)(void))
     }
     return 0;
 }
-
-#if defined(_WIN32) && !defined(SODIUM_STATIC)
-BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
-    (void) hinstDLL;
-    (void) lpReserved;
-
-    if (fdwReason == DLL_PROCESS_DETACH && _sodium_lock_initialized == 2) {
-        DeleteCriticalSection(&_sodium_lock);
-    }
-    return TRUE;
-}
-#endif

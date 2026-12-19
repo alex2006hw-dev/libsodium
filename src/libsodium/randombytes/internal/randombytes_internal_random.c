@@ -34,16 +34,11 @@
 #   define HAVE_LINUX_COMPATIBLE_GETRANDOM
 #  endif
 # endif
-#elif defined(__midipix__)
-# define HAVE_LINUX_COMPATIBLE_GETRANDOM
 #elif defined(__FreeBSD__)
 # include <sys/param.h>
 # if defined(__FreeBSD_version) && __FreeBSD_version >= 1200000
 #  define HAVE_LINUX_COMPATIBLE_GETRANDOM
 # endif
-#endif
-#ifdef HAVE_COMMONCRYPTO_COMMONRANDOM_H
-# include <CommonCrypto/CommonRandom.h>
 #endif
 #if !defined(NO_BLOCKING_RANDOM_POLL) && defined(__linux__)
 # define BLOCK_ON_DEV_RANDOM
@@ -191,28 +186,11 @@ randombytes_internal_random_init(void)
 
 #else /* _WIN32 */
 
-# ifdef HAVE_COMMONCRYPTO_COMMONRANDOM_H
-static int
-randombytes_getentropy(void * const buf, const size_t size)
-{
-    if (CCRandomGenerateBytes(buf, size) != kCCSuccess) {
-        return -1; /* LCOV_EXCL_LINE */
-    }
-    return 0;
-}
-
-# elif defined(HAVE_GETENTROPY)
-
+# ifdef HAVE_GETENTROPY
 static int
 _randombytes_getentropy(void * const buf, const size_t size)
 {
     assert(size <= 256U);
-    /* LCOV_EXCL_START */
-    if (&getentropy == NULL) {
-        errno = ENOSYS;
-        return -1;
-    }
-    /* LCOV_EXCL_END */
     if (getentropy(buf, size) != 0) {
         return -1; /* LCOV_EXCL_LINE */
     }

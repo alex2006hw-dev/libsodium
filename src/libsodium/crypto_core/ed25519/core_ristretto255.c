@@ -1,12 +1,8 @@
 
-#include <assert.h>
 #include <stdint.h>
-#include <string.h>
 
-#include "core_h2c.h"
 #include "crypto_core_ed25519.h"
 #include "crypto_core_ristretto255.h"
-#include "crypto_hash_sha256.h"
 #include "private/common.h"
 #include "private/ed25519_ref10.h"
 #include "randombytes.h"
@@ -28,12 +24,16 @@ crypto_core_ristretto255_add(unsigned char *r,
                              const unsigned char *p, const unsigned char *q)
 {
     ge25519_p3     p_p3, q_p3, r_p3;
+    ge25519_p1p1   r_p1p1;
+    ge25519_cached q_cached;
 
     if (ristretto255_frombytes(&p_p3, p) != 0 ||
         ristretto255_frombytes(&q_p3, q) != 0) {
         return -1;
     }
-    ge25519_p3_add(&r_p3, &p_p3, &q_p3);
+    ge25519_p3_to_cached(&q_cached, &q_p3);
+    ge25519_add(&r_p1p1, &p_p3, &q_cached);
+    ge25519_p1p1_to_p3(&r_p3, &r_p1p1);
     ristretto255_p3_tobytes(r, &r_p3);
 
     return 0;
@@ -44,12 +44,16 @@ crypto_core_ristretto255_sub(unsigned char *r,
                              const unsigned char *p, const unsigned char *q)
 {
     ge25519_p3     p_p3, q_p3, r_p3;
+    ge25519_p1p1   r_p1p1;
+    ge25519_cached q_cached;
 
     if (ristretto255_frombytes(&p_p3, p) != 0 ||
         ristretto255_frombytes(&q_p3, q) != 0) {
         return -1;
     }
-    ge25519_p3_sub(&r_p3, &p_p3, &q_p3);
+    ge25519_p3_to_cached(&q_cached, &q_p3);
+    ge25519_sub(&r_p1p1, &p_p3, &q_cached);
+    ge25519_p1p1_to_p3(&r_p3, &r_p1p1);
     ristretto255_p3_tobytes(r, &r_p3);
 
     return 0;
@@ -61,32 +65,6 @@ crypto_core_ristretto255_from_hash(unsigned char *p, const unsigned char *r)
     ristretto255_from_hash(p, r);
 
     return 0;
-}
-
-static int
-_string_to_element(unsigned char *p,
-                   const unsigned char *ctx, size_t ctx_len,
-                   const unsigned char *msg, size_t msg_len,
-                   int hash_alg)
-{
-    unsigned char h[crypto_core_ristretto255_HASHBYTES];
-
-    if (core_h2c_string_to_hash(h, sizeof h, ctx, ctx_len, msg, msg_len,
-                                hash_alg) != 0) {
-        return -1; /* LCOV_EXCL_LINE */
-    }
-    ristretto255_from_hash(p, h);
-
-    return 0;
-}
-
-int
-crypto_core_ristretto255_from_string(unsigned char p[crypto_core_ristretto255_BYTES],
-                                        const unsigned char *ctx, size_t ctx_len,
-                                        const unsigned char *msg, size_t msg_len,
-                                        int hash_alg)
-{
-    return _string_to_element(p, ctx, ctx_len, msg, msg_len, hash_alg);
 }
 
 void
@@ -151,22 +129,6 @@ crypto_core_ristretto255_scalar_reduce(unsigned char *r,
                                        const unsigned char *s)
 {
     crypto_core_ed25519_scalar_reduce(r, s);
-}
-
-int
-crypto_core_ristretto255_scalar_is_canonical(const unsigned char *s)
-{
-    return sc25519_is_canonical(s);
-}
-
-int
-crypto_core_ristretto255_scalar_from_string(unsigned char *s,
-                                            const unsigned char *ctx, size_t ctx_len,
-                                            const unsigned char *msg, size_t msg_len,
-                                            int hash_alg)
-{
-    return crypto_core_ed25519_scalar_from_string(s, ctx, ctx_len, msg, msg_len,
-                                                  hash_alg);
 }
 
 size_t

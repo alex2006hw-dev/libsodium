@@ -1,10 +1,7 @@
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 
-#include "core_h2c.h"
+#include <stdint.h>
+
 #include "crypto_core_ed25519.h"
-#include "crypto_hash_sha512.h"
 #include "private/common.h"
 #include "private/ed25519_ref10.h"
 #include "randombytes.h"
@@ -16,9 +13,9 @@ crypto_core_ed25519_is_valid_point(const unsigned char *p)
     ge25519_p3 p_p3;
 
     if (ge25519_is_canonical(p) == 0 ||
+        ge25519_has_small_order(p) != 0 ||
         ge25519_frombytes(&p_p3, p) != 0 ||
         ge25519_is_on_curve(&p_p3) == 0 ||
-        ge25519_has_small_order(&p_p3) != 0 ||
         ge25519_is_on_main_subgroup(&p_p3) == 0) {
         return 0;
     }
@@ -30,12 +27,16 @@ crypto_core_ed25519_add(unsigned char *r,
                         const unsigned char *p, const unsigned char *q)
 {
     ge25519_p3     p_p3, q_p3, r_p3;
+    ge25519_p1p1   r_p1p1;
+    ge25519_cached q_cached;
 
     if (ge25519_frombytes(&p_p3, p) != 0 || ge25519_is_on_curve(&p_p3) == 0 ||
         ge25519_frombytes(&q_p3, q) != 0 || ge25519_is_on_curve(&q_p3) == 0) {
         return -1;
     }
-    ge25519_p3_add(&r_p3, &p_p3, &q_p3);
+    ge25519_p3_to_cached(&q_cached, &q_p3);
+    ge25519_add(&r_p1p1, &p_p3, &q_cached);
+    ge25519_p1p1_to_p3(&r_p3, &r_p1p1);
     ge25519_p3_tobytes(r, &r_p3);
 
     return 0;
@@ -46,69 +47,36 @@ crypto_core_ed25519_sub(unsigned char *r,
                         const unsigned char *p, const unsigned char *q)
 {
     ge25519_p3     p_p3, q_p3, r_p3;
+    ge25519_p1p1   r_p1p1;
+    ge25519_cached q_cached;
 
     if (ge25519_frombytes(&p_p3, p) != 0 || ge25519_is_on_curve(&p_p3) == 0 ||
         ge25519_frombytes(&q_p3, q) != 0 || ge25519_is_on_curve(&q_p3) == 0) {
         return -1;
     }
-    ge25519_p3_sub(&r_p3, &p_p3, &q_p3);
+    ge25519_p3_to_cached(&q_cached, &q_p3);
+    ge25519_sub(&r_p1p1, &p_p3, &q_cached);
+    ge25519_p1p1_to_p3(&r_p3, &r_p1p1);
     ge25519_p3_tobytes(r, &r_p3);
 
     return 0;
 }
 
-#define HASH_GE_L 48U
-
-static int
-_string_to_points(unsigned char * const px, const size_t n,
-                  const unsigned char *ctx, size_t ctx_len,
-                  const unsigned char *msg, size_t msg_len,
-                  int hash_alg)
+int
+crypto_core_ed25519_from_uniform(unsigned char *p, const unsigned char *r)
 {
-    unsigned char h[crypto_core_ed25519_HASHBYTES];
-    unsigned char h_be[2U * HASH_GE_L];
-    size_t        i, j;
+    ge25519_from_uniform(p, r);
 
-    if (n > 2U) {
-        abort(); /* LCOV_EXCL_LINE */
-    }
-    if (core_h2c_string_to_hash(h_be, n * HASH_GE_L, ctx, ctx_len, msg, msg_len,
-                                hash_alg) != 0) {
-        return -1; /* LCOV_EXCL_LINE */
-    }
-    COMPILER_ASSERT(sizeof h >= HASH_GE_L);
-    for (i = 0U; i < n; i++) {
-        for (j = 0U; j < HASH_GE_L; j++) {
-            h[j] = h_be[i * HASH_GE_L + HASH_GE_L - 1U - j];
-        }
-        memset(&h[j], 0, (sizeof h) - j);
-        ge25519_from_hash(&px[i * crypto_core_ed25519_BYTES], h);
-    }
     return 0;
 }
 
 /* LCOV_EXCL_START */
 int
-crypto_core_ed25519_from_string_nu(unsigned char p[crypto_core_ed25519_BYTES],
-                                   const unsigned char *ctx, size_t ctx_len,
-                                   const unsigned char *msg, size_t msg_len,
-                                   int hash_alg)
+crypto_core_ed25519_from_hash(unsigned char *p, const unsigned char *h)
 {
-    return _string_to_points(p, 1, ctx, ctx_len, msg, msg_len, hash_alg);
-}
+    ge25519_from_hash(p, h);
 
-int
-crypto_core_ed25519_from_string(unsigned char p[crypto_core_ed25519_BYTES],
-                                   const unsigned char *ctx, size_t ctx_len,
-                                   const unsigned char *msg, size_t msg_len,
-                                   int hash_alg)
-{
-    unsigned char px[2 * crypto_core_ed25519_BYTES];
-
-    if (_string_to_points(px, 2, ctx, ctx_len, msg, msg_len, hash_alg) != 0) {
-        return -1;
-    }
-    return crypto_core_ed25519_add(p, &px[0], &px[crypto_core_ed25519_BYTES]);
+    return 0;
 }
 /* LCOV_EXCL_STOP */
 
@@ -118,7 +86,7 @@ crypto_core_ed25519_random(unsigned char *p)
     unsigned char h[crypto_core_ed25519_UNIFORMBYTES];
 
     randombytes_buf(h, sizeof h);
-    ge25519_from_uniform(p, h);
+    (void) crypto_core_ed25519_from_uniform(p, h);
 }
 
 void
@@ -226,38 +194,6 @@ crypto_core_ed25519_scalar_reduce(unsigned char *r,
     sc25519_reduce(t);
     memcpy(r, t, crypto_core_ed25519_SCALARBYTES);
     sodium_memzero(t, sizeof t);
-}
-
-int
-crypto_core_ed25519_scalar_is_canonical(const unsigned char *s)
-{
-    return sc25519_is_canonical(s);
-}
-
-#define HASH_SC_L 48U
-
-int
-crypto_core_ed25519_scalar_from_string(unsigned char *s,
-                                       const unsigned char *ctx, size_t ctx_len,
-                                       const unsigned char *msg, size_t msg_len,
-                                       int hash_alg)
-{
-    unsigned char h[crypto_core_ed25519_NONREDUCEDSCALARBYTES];
-    unsigned char h_be[HASH_SC_L];
-    size_t        i;
-
-    if (core_h2c_string_to_hash(h_be, sizeof h_be, ctx, ctx_len, msg, msg_len,
-                                hash_alg) != 0) {
-        return -1;
-    }
-    COMPILER_ASSERT(sizeof h >= sizeof h_be);
-    for (i = 0U; i < HASH_SC_L; i++) {
-        h[i] = h_be[HASH_SC_L - 1U - i];
-    }
-    memset(&h[i], 0, (sizeof h) - i);
-    crypto_core_ed25519_scalar_reduce(s, h);
-
-    return 0;
 }
 
 size_t

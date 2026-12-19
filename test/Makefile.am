@@ -1,6 +1,5 @@
 SUBDIRS = \
-	default \
-	vectors
+	default
 
 EXTRA_DIST = \
 	quirks/quirks.h

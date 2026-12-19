@@ -2,6 +2,7 @@
 EXTRA_DIST = \
 	run.sh \
 	cmptest.h \
+	wasi-test-wrapper.sh \
 	wintest.bat \
 	pre.js.inc \
 	aead_aegis128l.exp \
@@ -30,16 +31,14 @@ EXTRA_DIST = \
 	codecs2.exp \
 	codecs3.exp \
 	core_ed25519.exp \
-	core_ed25519_h2c.exp \
+	core_keccak1600.exp \
 	core_ristretto255.exp \
-	core_ristretto255_h2c.exp \
 	core1.exp \
 	core2.exp \
 	core3.exp \
 	core4.exp \
 	core5.exp \
 	core6.exp \
-	core_keccak1600.exp \
 	ed25519_convert.exp \
 	generichash.exp \
 	generichash2.exp \
@@ -87,8 +86,6 @@ EXTRA_DIST = \
 	secretstream_xchacha20poly1305.exp \
 	shorthash.exp \
 	sign.exp \
-	sign2.exp \
-	sign_mldsa44.exp \
 	siphashx24.exp \
 	sodium_core.exp \
 	sodium_utils.exp \
@@ -137,16 +134,14 @@ DISTCLEANFILES = \
 	codecs2.res \
 	codecs3.res \
 	core_ed25519.res \
-	core_ed25519_h2c.res \
+	core_keccak1600.res \
 	core_ristretto255.res \
-	core_ristretto255_h2c.res \
 	core1.res \
 	core2.res \
 	core3.res \
 	core4.res \
 	core5.res \
 	core6.res \
-	core_keccak1600.res \
 	ed25519_convert.res \
 	generichash.res \
 	generichash2.res \
@@ -195,8 +190,6 @@ DISTCLEANFILES = \
 	secretstream_xchacha20poly1305.res \
 	shorthash.res \
 	sign.res \
-	sign2.res \
-	sign_mldsa44.res \
 	siphashx24.res \
 	sodium_core.res \
 	sodium_utils.res \
@@ -254,13 +247,13 @@ TESTS_TARGETS = \
 	codecs \
 	codecs2 \
 	codecs3 \
+	core_keccak1600 \
 	core1 \
 	core2 \
 	core3 \
 	core4 \
 	core5 \
 	core6 \
-	core_keccak1600 \
 	ed25519_convert \
 	generichash \
 	generichash2 \
@@ -300,8 +293,6 @@ TESTS_TARGETS = \
 	secretstream_xchacha20poly1305 \
 	shorthash \
 	sign \
-	sign2 \
-	sign_mldsa44 \
 	sodium_core \
 	sodium_utils \
 	sodium_version \
@@ -408,14 +399,11 @@ codecs3_LDADD             = $(TESTS_LDADD)
 core_ed25519_SOURCE       = cmptest.h core_ed25519.c
 core_ed25519_LDADD        = $(TESTS_LDADD)
 
-core_ed25519_h2c_SOURCE   = cmptest.h core_ed25519_h2c.c
-core_ed25519_h2c_LDADD    = $(TESTS_LDADD)
+core_keccak1600_SOURCE    = cmptest.h core_keccak1600.c
+core_keccak1600_LDADD     = $(TESTS_LDADD)
 
 core_ristretto255_SOURCE  = cmptest.h core_ristretto255.c
 core_ristretto255_LDADD   = $(TESTS_LDADD)
-
-core_ristretto255_h2c_SOURCE  = cmptest.h core_ristretto255_h2c.c
-core_ristretto255_h2c_LDADD   = $(TESTS_LDADD)
 
 core1_SOURCE              = cmptest.h core1.c
 core1_LDADD               = $(TESTS_LDADD)
@@ -434,9 +422,6 @@ core5_LDADD               = $(TESTS_LDADD)
 
 core6_SOURCE              = cmptest.h core6.c
 core6_LDADD               = $(TESTS_LDADD)
-
-core_keccak1600_SOURCE    = cmptest.h core_keccak1600.c
-core_keccak1600_LDADD     = $(TESTS_LDADD)
 
 ed25519_convert_SOURCE    = cmptest.h ed25519_convert.c
 ed25519_convert_LDADD     = $(TESTS_LDADD)
@@ -579,12 +564,6 @@ shorthash_LDADD           = $(TESTS_LDADD)
 sign_SOURCE               = cmptest.h sign.c
 sign_LDADD                = $(TESTS_LDADD)
 
-sign2_SOURCE              = cmptest.h sign2.c
-sign2_LDADD               = $(TESTS_LDADD)
-
-sign_mldsa44_SOURCE       = cmptest.h sign_mldsa44.c
-sign_mldsa44_LDADD        = $(TESTS_LDADD)
-
 siphashx24_SOURCE         = cmptest.h siphashx24.c
 siphashx24_LDADD          = $(TESTS_LDADD)
 
@@ -648,9 +627,7 @@ xof2_LDADD                = $(TESTS_LDADD)
 if !MINIMAL
 TESTS_TARGETS += \
 	core_ed25519 \
-	core_ed25519_h2c \
 	core_ristretto255 \
-	core_ristretto255_h2c \
 	kdf_hkdf \
 	kdf_hkdf2 \
 	kdf_hkdf3 \
@@ -663,6 +640,10 @@ TESTS_TARGETS += \
 	scalarmult_ristretto255 \
 	siphashx24 \
 	xchacha20
+endif
+
+if WASI
+LOG_COMPILER = ./wasi-test-wrapper.sh
 endif
 
 verify: check
